@@ -1,0 +1,2976 @@
+﻿=========================================
+ESTRUTURA DO PROJETO ASP.NET
+=========================================
+Gerado em: 14/11/2025 09:41:02
+Raiz do projeto: C:\csharp\helpdesk-local
+
+=========================================
+DEPENDÊNCIAS NUGET
+=========================================
+
+HtmlSanitizer - Version: 9.0.886
+Microsoft.AspNetCore.Authentication.JwtBearer - Version: 9.0.10
+Microsoft.AspNetCore.OpenApi - Version: 9.0.8
+Microsoft.EntityFrameworkCore - Version: 9.0.10
+Microsoft.EntityFrameworkCore.Design - Version: 9.0.10
+Microsoft.EntityFrameworkCore.SqlServer - Version: 9.0.10
+Swashbuckle.AspNetCore - Version: 9.0.6
+System.IdentityModel.Tokens.Jwt - Version: 8.14.0
+
+=========================================
+ARQUIVOS DO PROJETO (47 arquivos)
+=========================================
+
+ARQUIVO: .\Controllers\AtendimentoBotAvaliacaoController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Helpers;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AtendimentoBotAvaliacaoController : ControllerBase
+    {
+        private readonly HelpDeskContext _context;
+
+        public AtendimentoBotAvaliacaoController(HelpDeskContext context)
+        {
+            _context = context;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<AtendimentoBotAvaliacaoDTO>>> GetAll(
+            [FromQuery] int? id = null,
+            [FromQuery] int? fkAtendimentoBotRegistro = null,
+            [FromQuery] byte? notaMinima = null,
+            [FromQuery] byte? notaMaxima = null,
+            [FromQuery] DateTime? dataInicio = null,
+            [FromQuery] DateTime? dataFim = null)
+        {
+            IQueryable<AtendimentoBotAvaliacao> query = _context.Set<AtendimentoBotAvaliacao>().AsNoTracking();
+
+            if (id.HasValue)
+                query = query.Where(a => a.Id == id.Value);
+
+            if (fkAtendimentoBotRegistro.HasValue)
+                query = query.Where(a => a.FK_AtendimentoBotRegistro == fkAtendimentoBotRegistro.Value);
+
+            if (notaMinima.HasValue)
+                query = query.Where(a => a.Nota >= notaMinima.Value);
+
+            if (notaMaxima.HasValue)
+                query = query.Where(a => a.Nota <= notaMaxima.Value);
+
+            if (dataInicio.HasValue)
+                query = query.Where(a => a.DataCadastro >= dataInicio.Value);
+
+            if (dataFim.HasValue)
+                query = query.Where(a => a.DataCadastro <= dataFim.Value);
+
+            var avaliacoes = await query.ToListAsync();
+            return Ok(avaliacoes.Select(a => MapToDto(a)));
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<AtendimentoBotAvaliacaoDTO>> GetById(int id)
+        {
+            var avaliacao = await _context.Set<AtendimentoBotAvaliacao>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == id);
+
+            if (avaliacao == null)
+                return NotFound(new { message = $"Avaliação com ID {id} não encontrada" });
+
+            return Ok(MapToDto(avaliacao));
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<AtendimentoBotAvaliacaoDTO>> Create([FromBody] AtendimentoBotAvaliacaoDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (dto.Nota.HasValue && (dto.Nota < 1 || dto.Nota > 5))
+                return BadRequest(new { message = "A nota deve estar entre 1 e 5" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            var avaliacao = MapToEntity(dto);
+            avaliacao.DataCadastro = DateTime.Now;
+
+            _context.Set<AtendimentoBotAvaliacao>().Add(avaliacao);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = avaliacao.Id },
+                MapToDto(avaliacao));
+        }
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] AtendimentoBotAvaliacaoDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (dto.Nota.HasValue && (dto.Nota < 1 || dto.Nota > 5))
+                return BadRequest(new { message = "A nota deve estar entre 1 e 5" });
+
+            var avaliacao = await _context.Set<AtendimentoBotAvaliacao>().FindAsync(id);
+
+            if (avaliacao == null)
+                return NotFound(new { message = $"Avaliação com ID {id} não encontrada" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            if (dto.Nota.HasValue)
+            {
+                avaliacao.Nota = dto.Nota;
+            }
+
+            if (dto.FK_AtendimentoBotRegistro.HasValue)  
+            {
+                avaliacao.FK_AtendimentoBotRegistro = dto.FK_AtendimentoBotRegistro.Value;
+            }
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await _context.Set<AtendimentoBotAvaliacao>().AnyAsync(a => a.Id == id))
+                    return NotFound(new { message = $"Avaliação com ID {id} não encontrada durante atualização" });
+                else
+                    throw;
+            }
+
+            return NoContent();
+        }
+        private AtendimentoBotAvaliacaoDTO MapToDto(AtendimentoBotAvaliacao entity)
+        {
+            return new AtendimentoBotAvaliacaoDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Nota = entity.Nota,
+                FK_AtendimentoBotRegistro = entity.FK_AtendimentoBotRegistro
+            };
+        }
+        private AtendimentoBotAvaliacao MapToEntity(AtendimentoBotAvaliacaoDTO dto)
+        {
+            return new AtendimentoBotAvaliacao
+            {
+                Nota = dto.Nota ?? 0, 
+                FK_AtendimentoBotRegistro = dto.FK_AtendimentoBotRegistro ?? 0 
+            };
+        }
+    }
+}
+
+
+
+ARQUIVO: .\Controllers\AtendimentoBotRegistroController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Helpers;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AtendimentoBotRegistroController : ControllerBase
+    {
+        private readonly HelpDeskContext _context;
+
+        public AtendimentoBotRegistroController(HelpDeskContext context)
+        {
+            _context = context;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<AtendimentoBotRegistroDTO>>> GetAll(
+            [FromQuery] int? id = null,
+            [FromQuery] int? fkTicket = null,
+            [FromQuery] int? fkTecnico = null,
+            [FromQuery] int? fkAtendimentoCanal = null,
+            [FromQuery] DateTime? dataInicio = null,
+            [FromQuery] DateTime? dataFim = null)
+        {
+            IQueryable<AtendimentoBotRegistro> query = _context.Set<AtendimentoBotRegistro>().AsNoTracking();
+
+            if (id.HasValue)
+                query = query.Where(a => a.Id == id.Value);
+
+            if (fkTicket.HasValue)
+                query = query.Where(a => a.FK_Ticket == fkTicket.Value);
+
+            if (fkTecnico.HasValue)
+                query = query.Where(a => a.FK_Tecnico == fkTecnico.Value);
+
+            if (fkAtendimentoCanal.HasValue)
+                query = query.Where(a => a.FK_AtendimentoCanal == fkAtendimentoCanal.Value);
+
+            if (dataInicio.HasValue)
+                query = query.Where(a => a.DataCadastro >= dataInicio.Value);
+
+            if (dataFim.HasValue)
+                query = query.Where(a => a.DataCadastro <= dataFim.Value);
+
+            var registros = await query.ToListAsync();
+            return Ok(registros.Select(r => MapToDto(r)));
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<AtendimentoBotRegistroDTO>> GetById(int id)
+        {
+            var registro = await _context.Set<AtendimentoBotRegistro>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == id);
+
+            if (registro == null)
+                return NotFound(new { message = $"Atendimento Bot com ID {id} não encontrado" });
+
+            return Ok(MapToDto(registro));
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<AtendimentoBotRegistroDTO>> Create([FromBody] AtendimentoBotRegistroDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (!dto.FK_Ticket.HasValue)
+                return BadRequest(new { message = "FK_Ticket é obrigatório" });
+
+            if (!dto.FK_Tecnico.HasValue)
+                return BadRequest(new { message = "FK_Tecnico é obrigatório" });
+
+            if (!dto.FK_AtendimentoCanal.HasValue)
+                return BadRequest(new { message = "FK_AtendimentoCanal é obrigatório" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            var registro = MapToEntity(dto);
+            registro.DataCadastro = DateTime.Now;
+
+            _context.Set<AtendimentoBotRegistro>().Add(registro);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = registro.Id },
+                MapToDto(registro));
+        }
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] AtendimentoBotRegistroDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var registro = await _context.Set<AtendimentoBotRegistro>().FindAsync(id);
+
+            if (registro == null)
+                return NotFound(new { message = $"Atendimento Bot com ID {id} não encontrado" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            if (dto.SolicitacaoUser != null)
+                registro.SolicitacaoUser = dto.SolicitacaoUser;
+
+            if (dto.RespostaBot != null)
+                registro.RespostaBot = dto.RespostaBot;
+
+            if (dto.FK_Ticket.HasValue)
+                registro.FK_Ticket = dto.FK_Ticket.Value;
+
+            if (dto.FK_Tecnico.HasValue)
+                registro.FK_Tecnico = dto.FK_Tecnico.Value;
+
+            if (dto.FK_AtendimentoCanal.HasValue)
+                registro.FK_AtendimentoCanal = dto.FK_AtendimentoCanal.Value;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await _context.Set<AtendimentoBotRegistro>().AnyAsync(a => a.Id == id))
+                    return NotFound(new { message = $"Atendimento Bot com ID {id} não encontrado durante atualização" });
+                else
+                    throw;
+            }
+
+            return NoContent();
+        }
+        private AtendimentoBotRegistroDTO MapToDto(AtendimentoBotRegistro entity)
+        {
+            return new AtendimentoBotRegistroDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                SolicitacaoUser = entity.SolicitacaoUser,
+                RespostaBot = entity.RespostaBot,
+                FK_Ticket = entity.FK_Ticket,
+                FK_Tecnico = entity.FK_Tecnico,
+                FK_AtendimentoCanal = entity.FK_AtendimentoCanal
+            };
+        }
+
+        private AtendimentoBotRegistro MapToEntity(AtendimentoBotRegistroDTO dto)
+        {
+            return new AtendimentoBotRegistro
+            {
+                SolicitacaoUser = dto.SolicitacaoUser,
+                RespostaBot = dto.RespostaBot,
+                FK_Ticket = dto.FK_Ticket ?? 0,
+                FK_Tecnico = dto.FK_Tecnico ?? 0,
+                FK_AtendimentoCanal = dto.FK_AtendimentoCanal ?? 0
+            };
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\AtendimentoCanalController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+
+namespace HelpDesk.Controllers
+{
+    public class AtendimentoCanalController : CrudControllerBase<AtendimentoCanal, AtendimentoCanalDTO>
+    {
+        public AtendimentoCanalController(HelpDeskContext context) : base(context)
+        {
+        }
+
+        protected override AtendimentoCanalDTO MapToDto(AtendimentoCanal entity)
+        {
+            return new AtendimentoCanalDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Ativo = entity.Ativo,
+                Descricao = entity.Descricao
+            };
+        }
+
+        protected override AtendimentoCanal MapToEntity(AtendimentoCanalDTO dto)
+        {
+            return new AtendimentoCanal
+            {
+                Descricao = dto.Descricao
+            };
+        }
+
+        protected override void UpdateEntity(AtendimentoCanal entity, AtendimentoCanalDTO dto)
+        {
+            if (dto.Descricao != null)
+            {
+                entity.Descricao = dto.Descricao;
+            }
+            if (dto.Ativo.HasValue)
+            {
+                entity.Ativo = dto.Ativo.Value;
+            }
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\AtendimentoRegistroController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Helpers;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AtendimentoRegistroController : ControllerBase
+    {
+        private readonly HelpDeskContext _context;
+
+        public AtendimentoRegistroController(HelpDeskContext context)
+        {
+            _context = context;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<AtendimentoRegistroDTO>>> GetAll(
+            [FromQuery] int? id = null,
+            [FromQuery] int? fkTicket = null,
+            [FromQuery] int? fkTecnico = null,
+            [FromQuery] int? fkAtendimentoCanal = null,
+            [FromQuery] DateTime? dataInicio = null,
+            [FromQuery] DateTime? dataFim = null,
+            [FromQuery] DateTime? dataConclusaoInicio = null,
+            [FromQuery] DateTime? dataConclusaoFim = null)
+        {
+            IQueryable<AtendimentoRegistro> query = _context.Set<AtendimentoRegistro>().AsNoTracking();
+
+            if (id.HasValue)
+                query = query.Where(a => a.Id == id.Value);
+
+            if (fkTicket.HasValue)
+                query = query.Where(a => a.FK_Ticket == fkTicket.Value);
+
+            if (fkTecnico.HasValue)
+                query = query.Where(a => a.FK_Tecnico == fkTecnico.Value);
+
+            if (fkAtendimentoCanal.HasValue)
+                query = query.Where(a => a.FK_AtendimentoCanal == fkAtendimentoCanal.Value);
+
+            if (dataInicio.HasValue)
+                query = query.Where(a => a.DataCadastro >= dataInicio.Value);
+
+            if (dataFim.HasValue)
+                query = query.Where(a => a.DataCadastro <= dataFim.Value);
+
+            if (dataConclusaoInicio.HasValue)
+                query = query.Where(a => a.DataConclusao >= dataConclusaoInicio.Value);
+
+            if (dataConclusaoFim.HasValue)
+                query = query.Where(a => a.DataConclusao <= dataConclusaoFim.Value);
+
+            var registros = await query.ToListAsync();
+            return Ok(registros.Select(r => MapToDto(r)));
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<AtendimentoRegistroDTO>> GetById(int id)
+        {
+            var registro = await _context.Set<AtendimentoRegistro>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == id);
+
+            if (registro == null)
+                return NotFound(new { message = $"Atendimento com ID {id} não encontrado" });
+
+            return Ok(MapToDto(registro));
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<AtendimentoRegistroDTO>> Create([FromBody] AtendimentoRegistroDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (!dto.FK_Ticket.HasValue)
+                return BadRequest(new { message = "FK_Ticket é obrigatório" });
+
+            if (!dto.FK_Tecnico.HasValue)
+                return BadRequest(new { message = "FK_Tecnico é obrigatório" });
+
+            if (!dto.FK_AtendimentoCanal.HasValue)
+                return BadRequest(new { message = "FK_AtendimentoCanal é obrigatório" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            var registro = MapToEntity(dto);
+            registro.DataCadastro = DateTime.Now;
+
+            _context.Set<AtendimentoRegistro>().Add(registro);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = registro.Id },
+                MapToDto(registro));
+        }
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] AtendimentoRegistroDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var registro = await _context.Set<AtendimentoRegistro>().FindAsync(id);
+
+            if (registro == null)
+                return NotFound(new { message = $"Atendimento com ID {id} não encontrado" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            if (dto.ResumoAtendimento != null)
+            {
+                registro.ResumoAtendimento = dto.ResumoAtendimento;
+            }
+
+            if (dto.DataConclusao.HasValue)
+            {
+                registro.DataConclusao = dto.DataConclusao;
+            }
+
+            if (dto.FK_Ticket.HasValue)
+            {
+                registro.FK_Ticket = dto.FK_Ticket.Value;
+            }
+
+            if (dto.FK_Tecnico.HasValue)
+            {
+                registro.FK_Tecnico = dto.FK_Tecnico.Value;
+            }
+
+            if (dto.FK_AtendimentoCanal.HasValue)
+            {
+                registro.FK_AtendimentoCanal = dto.FK_AtendimentoCanal.Value;
+            }
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await _context.Set<AtendimentoRegistro>().AnyAsync(a => a.Id == id))
+                    return NotFound(new { message = $"Atendimento com ID {id} não encontrado durante atualização" });
+                else
+                    throw;
+            }
+
+            return NoContent();
+        }
+        private AtendimentoRegistroDTO MapToDto(AtendimentoRegistro entity)
+        {
+            return new AtendimentoRegistroDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                ResumoAtendimento = entity.ResumoAtendimento,
+                DataConclusao = entity.DataConclusao,
+                FK_Ticket = entity.FK_Ticket,
+                FK_Tecnico = entity.FK_Tecnico,
+                FK_AtendimentoCanal = entity.FK_AtendimentoCanal
+            };
+        }
+
+        private AtendimentoRegistro MapToEntity(AtendimentoRegistroDTO dto)
+        {
+            return new AtendimentoRegistro
+            {
+                ResumoAtendimento = dto.ResumoAtendimento,
+                DataConclusao = dto.DataConclusao,
+                FK_Ticket = dto.FK_Ticket ?? 0,
+                FK_Tecnico = dto.FK_Tecnico ?? 0,
+                FK_AtendimentoCanal = dto.FK_AtendimentoCanal ?? 0
+            };
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\AutenticacaoController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AutenticacaoController : ControllerBase
+    {
+        private readonly HelpDeskContext _context;
+        private readonly IConfiguration _configuration;
+
+        public AutenticacaoController(HelpDeskContext context, IConfiguration configuration)
+        {
+            _context = context;
+            _configuration = configuration;
+        }
+
+        [AllowAnonymous]
+        [HttpPost("login")]
+        public async Task<ActionResult<LoginRespostaDTO>> Login([FromBody] LoginRequisicaoDTO loginRequest)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (string.IsNullOrWhiteSpace(loginRequest.Matricula))
+                return BadRequest(new { message = "Matrícula é obrigatória" });
+
+            if (string.IsNullOrWhiteSpace(loginRequest.Senha))
+                return BadRequest(new { message = "Senha é obrigatória" });
+
+            var usuario = await _context.Set<Usuario>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u =>
+                    u.Matricula == loginRequest.Matricula &&
+                    u.Status == true);
+
+            if (usuario == null)
+                return Unauthorized(new { message = "Matrícula ou senha inválidos" });
+
+            if (usuario.Senha != loginRequest.Senha)
+                return Unauthorized(new { message = "Matrícula ou senha inválidos" });
+
+            var token = GenerateJwtToken(usuario);
+            var expiracao = DateTime.UtcNow.AddHours(
+                double.Parse(_configuration["Jwt:ExpirationHours"] ?? "8"));
+
+            return Ok(new LoginRespostaDTO
+            {
+                Token = token,
+                UsuarioId = usuario.Id,
+                PermissaoId = usuario.FK_Permissao,
+                Nome = $"{usuario.Nome} {usuario.Sobrenome}",
+                Expiracao = expiracao
+            });
+        }
+
+        private string GenerateJwtToken(Usuario usuario)
+        {
+            var securityKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
+
+            var credentials = new SigningCredentials(
+                securityKey,
+                SecurityAlgorithms.HmacSha256);
+
+            var claims = new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
+                new Claim("UsuarioId", usuario.Id.ToString()),
+                new Claim("PermissaoId", usuario.FK_Permissao.ToString()),
+                new Claim(ClaimTypes.Name, usuario.Nome),
+                new Claim("Matricula", usuario.Matricula),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            };
+
+            var token = new JwtSecurityToken(
+                issuer: _configuration["Jwt:Issuer"]!,
+                audience: _configuration["Jwt:Audience"]!,
+                claims: claims,
+                expires: DateTime.UtcNow.AddHours(
+                    double.Parse(_configuration["Jwt:ExpirationHours"] ?? "8")),
+                signingCredentials: credentials
+            );
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\CategoriaController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+
+namespace HelpDesk.Controllers
+{
+    public class CategoriaController : CrudControllerBase<Categoria, CategoriaDTO>
+    {
+        public CategoriaController(HelpDeskContext context) : base(context)
+        {
+        }
+
+        protected override CategoriaDTO MapToDto(Categoria entity)
+        {
+            return new CategoriaDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Ativo = entity.Ativo,
+                Descricao = entity.Descricao
+            };
+        }
+
+        protected override Categoria MapToEntity(CategoriaDTO dto)
+        {
+            return new Categoria
+            {
+                Descricao = dto.Descricao
+            };
+        }
+
+        protected override void UpdateEntity(Categoria entity, CategoriaDTO dto)
+        {
+            if (dto.Descricao != null)
+            {
+                entity.Descricao = dto.Descricao;
+            }
+            if (dto.Ativo.HasValue)
+            {
+                entity.Ativo = dto.Ativo.Value;
+            }
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\CrudControllerBase.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.Helpers;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public abstract class CrudControllerBase<TEntity, TDto> : ControllerBase
+        where TEntity : EntityBase
+        where TDto : class
+    {
+        protected readonly HelpDeskContext _context;
+
+        public CrudControllerBase(HelpDeskContext context)
+        {
+            _context = context;
+        }
+
+        protected abstract TDto MapToDto(TEntity entity);
+        protected abstract TEntity MapToEntity(TDto dto);
+        protected abstract void UpdateEntity(TEntity entity, TDto dto);
+        [HttpGet]
+        public virtual async Task<ActionResult<IEnumerable<TDto>>> GetAll(
+            [FromQuery] int? id = null,
+            [FromQuery] string? descricao = null,
+            [FromQuery] bool? ativo = null,
+            [FromQuery] DateTime? dataInicio = null,
+            [FromQuery] DateTime? dataFim = null)
+        {
+            IQueryable<TEntity> query = _context.Set<TEntity>();
+
+            query = FiltroHelper.AplicarFiltrosCompletos(
+                query,
+                id,
+                descricao!,
+                ativo,
+                dataInicio,
+                dataFim);
+
+            var entities = await query.ToListAsync();
+            return Ok(entities.Select(e => MapToDto(e)));
+        }
+
+        [HttpGet("{id}")]
+        public virtual async Task<ActionResult<TDto>> GetById(int id)
+        {
+            var entity = await _context.Set<TEntity>().FindAsync(id);
+
+            if (entity == null)
+                return NotFound(new { message = $"Registro com ID {id} não encontrado" });
+
+            return Ok(MapToDto(entity));
+        }
+
+        [HttpPost]
+        public virtual async Task<ActionResult<TDto>> Create([FromBody] TDto dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            var entity = MapToEntity(dto);
+            entity.DataCadastro = DateTime.Now;
+            entity.Ativo = true;
+
+            _context.Set<TEntity>().Add(entity);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = entity.Id },
+                MapToDto(entity));
+        }
+
+        [HttpPut("{id}")]
+        public virtual async Task<IActionResult> Update(int id, [FromBody] TDto dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var entity = await _context.Set<TEntity>().FindAsync(id);
+
+            if (entity == null)
+                return NotFound(new { message = $"Registro com ID {id} não encontrado" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            UpdateEntity(entity, dto);
+            _context.Entry(entity).State = EntityState.Modified;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await EntityExists(id))
+                    return NotFound(new { message = $"Registro com ID {id} não encontrado durante atualização" });
+                else
+                    throw;
+            }
+
+            return NoContent();
+        }
+
+        [HttpPatch("{id}/ativar")]
+        public virtual async Task<IActionResult> ToggleAtivo(int id, [FromBody] bool ativo)
+        {
+            var entity = await _context.Set<TEntity>().FindAsync(id);
+
+            if (entity == null)
+                return NotFound(new { message = $"Registro com ID {id} não encontrado" });
+
+            entity.Ativo = ativo;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { message = $"Status alterado para {(ativo ? "ativo" : "inativo")}" });
+        }
+
+        protected async Task<bool> EntityExists(int id)
+        {
+            return await _context.Set<TEntity>().AnyAsync(e => e.Id == id);
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\PermissaoController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class PermissaoController : CrudControllerBase<Permissao, PermissaoDTO>
+    {
+        public PermissaoController(HelpDeskContext context) : base(context)
+        {}
+        protected override PermissaoDTO MapToDto(Permissao entity)
+        {
+            return new PermissaoDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Ativo = entity.Ativo,
+                Descricao = entity.Descricao
+            };
+        }
+        protected override Permissao MapToEntity(PermissaoDTO dto)
+        {
+            return new Permissao
+            {
+                Descricao = dto.Descricao
+            };
+        }
+        protected override void UpdateEntity(Permissao entity, PermissaoDTO dto)
+        {
+            if (dto.Descricao != null)
+            {
+                entity.Descricao = dto.Descricao;
+            }
+            if (dto.Ativo.HasValue)
+            {
+                entity.Ativo = dto.Ativo.Value;
+            }
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\Prioridade.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class PrioridadeController : CrudControllerBase<Prioridade, PrioridadeDTO>
+    {
+        public PrioridadeController(HelpDeskContext context) : base(context)
+        {}
+        protected override PrioridadeDTO MapToDto(Prioridade entity)
+        {
+            return new PrioridadeDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Ativo = entity.Ativo,
+                Descricao = entity.Descricao,
+                NivelPrioridade = entity.NivelPrioridade
+            };
+        }
+        protected override Prioridade MapToEntity(PrioridadeDTO dto)
+        {
+            return new Prioridade
+            {
+                Descricao = dto.Descricao,
+                NivelPrioridade = dto.NivelPrioridade ?? 0
+            };
+        }
+        protected override void UpdateEntity(Prioridade entity, PrioridadeDTO dto)
+        {
+            if (dto.Descricao != null)
+            {
+                entity.Descricao = dto.Descricao;
+            }
+
+            if (dto.NivelPrioridade.HasValue)
+            {
+                entity.NivelPrioridade = dto.NivelPrioridade.Value;
+            }
+            if (dto.Ativo.HasValue)
+            {
+                entity.Ativo = dto.Ativo.Value;
+            }
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\SetorController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class SetorController : CrudControllerBase<Setor, SetorDTO>
+    {
+        public SetorController(HelpDeskContext context) : base(context)
+        {}
+        protected override SetorDTO MapToDto(Setor entity)
+        {
+            return new SetorDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Ativo = entity.Ativo,
+                Descricao = entity.Descricao
+            };
+        }
+        protected override Setor MapToEntity(SetorDTO dto)
+        {
+            return new Setor
+            {
+                Descricao = dto.Descricao
+            };
+        }
+        protected override void UpdateEntity(Setor entity, SetorDTO dto)
+        {
+            if (dto.Descricao != null)
+            {
+                entity.Descricao = dto.Descricao;
+            }
+
+            if (dto.Ativo.HasValue)
+            {
+                entity.Ativo = dto.Ativo.Value;
+            }
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\StatusController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HelpDesk.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class StatusController : CrudControllerBase<Status, StatusDTO>
+    {
+        public StatusController(HelpDeskContext context) : base(context)
+        {}
+        protected override StatusDTO MapToDto(Status entity)
+        {
+            return new StatusDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Ativo = entity.Ativo,
+                Descricao = entity.Descricao
+            };
+        }
+        protected override Status MapToEntity(StatusDTO dto)
+        {
+            return new Status
+            {
+                Descricao = dto.Descricao
+            };
+        }
+
+        protected override void UpdateEntity(Status entity, StatusDTO dto)
+        {
+            if (dto.Descricao != null)
+            {
+                entity.Descricao = dto.Descricao;
+            }
+
+            if (dto.Ativo.HasValue)
+            {
+                entity.Ativo = dto.Ativo.Value;
+            }
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\TicketController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Helpers;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class TicketController : ControllerBase
+    {
+        private readonly HelpDeskContext _context;
+        public TicketController(HelpDeskContext context)
+        {
+            _context = context;
+        }
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<TicketDTO>>> GetAll(
+            [FromQuery] int? id = null,
+            [FromQuery] string? titulo = null,
+            [FromQuery] int? fkUsuarioSolicitante = null,
+            [FromQuery] int? fkStatus = null,
+            [FromQuery] int? fkCategoria = null,
+            [FromQuery] int? fkSetor = null,
+            [FromQuery] int? fkPrioridade = null,
+            [FromQuery] DateTime? dataInicio = null,
+            [FromQuery] DateTime? dataFim = null)
+        {
+            IQueryable<Ticket> query = _context.Set<Ticket>()
+                .Include(t => t.UsuarioSolicitante)
+                .Include(t => t.Status)
+                .Include(t => t.Categoria)
+                .Include(t => t.Setor)
+                .Include(t => t.Prioridade)
+                .AsNoTracking();
+
+            if (id.HasValue)
+                query = query.Where(t => t.Id == id.Value);
+
+            if (!string.IsNullOrWhiteSpace(titulo))
+                query = query.Where(t => t.Titulo.Contains(titulo));
+
+            if (fkUsuarioSolicitante.HasValue)
+                query = query.Where(t => t.FK_UsuarioSolicitante == fkUsuarioSolicitante.Value);
+
+            if (fkStatus.HasValue)
+                query = query.Where(t => t.FK_Status == fkStatus.Value);
+
+            if (fkCategoria.HasValue)
+                query = query.Where(t => t.FK_Categoria == fkCategoria.Value);
+
+            if (fkSetor.HasValue)
+                query = query.Where(t => t.FK_Setor == fkSetor.Value);
+
+            if (fkPrioridade.HasValue)
+                query = query.Where(t => t.FK_Prioridade == fkPrioridade.Value);
+
+            if (dataInicio.HasValue)
+                query = query.Where(t => t.DataCadastro >= dataInicio.Value);
+
+            if (dataFim.HasValue)
+                query = query.Where(t => t.DataCadastro <= dataFim.Value);
+
+            var tickets = await query.ToListAsync();
+            return Ok(tickets.Select(t => MapToDto(t)));
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<TicketDTO>> GetById(int id)
+        {
+            var ticket = await _context.Set<Ticket>()
+                .Include(t => t.UsuarioSolicitante)
+                .Include(t => t.Status)
+                .Include(t => t.Categoria)
+                .Include(t => t.Setor)
+                .Include(t => t.Prioridade)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == id);
+
+            if (ticket == null)
+                return NotFound(new { message = $"Ticket com ID {id} não encontrado" });
+
+            return Ok(MapToDto(ticket));
+        }
+
+
+        [HttpPost]
+        public async Task<ActionResult<TicketDTO>> Create([FromBody] TicketDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (string.IsNullOrWhiteSpace(dto.Titulo))
+                return BadRequest(new { message = "Titulo é obrigatório" });
+
+            if (!dto.FK_UsuarioSolicitante.HasValue)
+                return BadRequest(new { message = "FK_UsuarioSolicitante é obrigatório" });
+
+            if (!dto.FK_Status.HasValue)
+                return BadRequest(new { message = "FK_Status é obrigatório" });
+
+            if (!dto.FK_Categoria.HasValue)
+                return BadRequest(new { message = "FK_Categoria é obrigatório" });
+
+            if (!dto.FK_Setor.HasValue)
+                return BadRequest(new { message = "FK_Setor é obrigatório" });
+
+            if (!dto.FK_Prioridade.HasValue)
+                return BadRequest(new { message = "FK_Prioridade é obrigatório" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            var ticket = MapToEntity(dto);
+            ticket.DataCadastro = DateTime.Now;
+
+            _context.Set<Ticket>().Add(ticket);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = ticket.Id },
+                MapToDto(ticket));
+        }
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] TicketDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var ticket = await _context.Set<Ticket>().FindAsync(id);
+
+            if (ticket == null)
+                return NotFound(new { message = $"Ticket com ID {id} não encontrado" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            if (dto.Titulo != null)
+            {
+                ticket.Titulo = dto.Titulo;
+            }
+
+            if (dto.FK_UsuarioSolicitante.HasValue)
+            {
+                ticket.FK_UsuarioSolicitante = dto.FK_UsuarioSolicitante.Value;
+            }
+
+            if (dto.FK_Status.HasValue)
+            {
+                ticket.FK_Status = dto.FK_Status.Value;
+            }
+
+            if (dto.FK_Categoria.HasValue)
+            {
+                ticket.FK_Categoria = dto.FK_Categoria.Value;
+            }
+
+            if (dto.FK_Setor.HasValue)
+            {
+                ticket.FK_Setor = dto.FK_Setor.Value;
+            }
+
+            if (dto.FK_Prioridade.HasValue)
+            {
+                ticket.FK_Prioridade = dto.FK_Prioridade.Value;
+            }
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await _context.Set<Ticket>().AnyAsync(t => t.Id == id))
+                    return NotFound(new { message = $"Ticket com ID {id} não encontrado durante atualização" });
+                else
+                    throw;
+            }
+
+            return NoContent();
+        }
+
+        private TicketDTO MapToDto(Ticket entity)
+        {
+            return new TicketDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Titulo = entity.Titulo,
+                FK_UsuarioSolicitante = entity.FK_UsuarioSolicitante,
+                FK_Status = entity.FK_Status,
+                FK_Categoria = entity.FK_Categoria,
+                FK_Setor = entity.FK_Setor,
+                FK_Prioridade = entity.FK_Prioridade,
+                NomeUsuarioSolicitante = entity.UsuarioSolicitante?.Nome,
+                DescricaoStatus = entity.Status?.Descricao,
+                DescricaoCategoria = entity.Categoria?.Descricao,
+                DescricaoSetor = entity.Setor?.Descricao,
+                DescricaoPrioridade = entity.Prioridade?.Descricao
+            };
+        }
+
+
+        private Ticket MapToEntity(TicketDTO dto)
+        {
+            return new Ticket
+            {
+                Titulo = dto.Titulo!,
+                FK_UsuarioSolicitante = dto.FK_UsuarioSolicitante ?? 0,
+                FK_Status = dto.FK_Status ?? 0,
+                FK_Categoria = dto.FK_Categoria ?? 0,
+                FK_Setor = dto.FK_Setor ?? 0,
+                FK_Prioridade = dto.FK_Prioridade ?? 0
+            };
+        }
+    }
+}
+
+
+ARQUIVO: .\Controllers\UsuarioController.cs
+PASTA: .\Controllers
+
+using HelpDesk.Data;
+using HelpDesk.DTOs;
+using HelpDesk.Helpers;
+using HelpDesk.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class UsuarioController : ControllerBase
+    {
+        private readonly HelpDeskContext _context;
+
+        public UsuarioController(HelpDeskContext context)
+        {
+            _context = context;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<UsuarioDTO>>> GetAll(
+            [FromQuery] int? id = null,
+            [FromQuery] string? nome = null,
+            [FromQuery] string? matricula = null,
+            [FromQuery] bool? status = null,
+            [FromQuery] int? fkSetor = null,
+            [FromQuery] int? fkPermissao = null,
+            [FromQuery] DateTime? dataInicio = null,
+            [FromQuery] DateTime? dataFim = null)
+        {
+            IQueryable<Usuario> query = _context.Set<Usuario>().AsNoTracking();
+
+            if (id.HasValue)
+                query = query.Where(u => u.Id == id.Value);
+
+            if (!string.IsNullOrWhiteSpace(nome))
+                query = query.Where(u => u.Nome.Contains(nome) || u.Sobrenome.Contains(nome));
+
+            if (!string.IsNullOrWhiteSpace(matricula))
+                query = query.Where(u => u.Matricula.Contains(matricula));
+
+            if (status.HasValue)
+                query = query.Where(u => u.Status == status.Value);
+
+            if (fkSetor.HasValue)
+                query = query.Where(u => u.FK_Setor == fkSetor.Value);
+
+            if (fkPermissao.HasValue)
+                query = query.Where(u => u.FK_Permissao == fkPermissao.Value);
+
+            if (dataInicio.HasValue)
+                query = query.Where(u => u.DataCadastro >= dataInicio.Value);
+
+            if (dataFim.HasValue)
+                query = query.Where(u => u.DataCadastro <= dataFim.Value);
+
+            var usuarios = await query.ToListAsync();
+            return Ok(usuarios.Select(u => MapToDto(u)));
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<UsuarioDTO>> GetById(int id)
+        {
+            var usuario = await _context.Set<Usuario>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == id);
+
+            if (usuario == null)
+                return NotFound(new { message = $"Usuário com ID {id} não encontrado" });
+
+            return Ok(MapToDto(usuario));
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<UsuarioDTO>> Create([FromBody] UsuarioDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            if (string.IsNullOrWhiteSpace(dto.Matricula))
+                return BadRequest(new { message = "Matrícula é obrigatória" });
+
+            if (string.IsNullOrWhiteSpace(dto.Nome))
+                return BadRequest(new { message = "Nome é obrigatório" });
+
+            if (string.IsNullOrWhiteSpace(dto.Sobrenome))
+                return BadRequest(new { message = "Sobrenome é obrigatório" });
+
+            if (string.IsNullOrWhiteSpace(dto.EmailCorporativo))
+                return BadRequest(new { message = "Email corporativo é obrigatório" });
+
+            if (string.IsNullOrWhiteSpace(dto.Senha))
+                return BadRequest(new { message = "Senha é obrigatória" });
+
+            if (!dto.FK_Setor.HasValue)
+                return BadRequest(new { message = "FK_Setor é obrigatório" });
+
+            if (!dto.FK_Permissao.HasValue)
+                return BadRequest(new { message = "FK_Permissao é obrigatória" });
+
+            if (await _context.Set<Usuario>().AnyAsync(u => u.Matricula == dto.Matricula))
+                return BadRequest(new { message = "Matrícula já cadastrada" });
+
+            if (await _context.Set<Usuario>().AnyAsync(u => u.EmailCorporativo == dto.EmailCorporativo))
+                return BadRequest(new { message = "Email corporativo já cadastrado" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            var usuario = MapToEntity(dto);
+            usuario.DataCadastro = DateTime.Now;
+            usuario.Status = true;
+
+            _context.Set<Usuario>().Add(usuario);
+            await _context.SaveChangesAsync();
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = usuario.Id },
+                MapToDto(usuario));
+        }
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(int id, [FromBody] UsuarioDTO dto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var usuario = await _context.Set<Usuario>().FindAsync(id);
+
+            if (usuario == null)
+                return NotFound(new { message = $"Usuário com ID {id} não encontrado" });
+
+            if (dto.Matricula != null &&
+                await _context.Set<Usuario>().AnyAsync(u => u.Matricula == dto.Matricula && u.Id != id))
+                return BadRequest(new { message = "Matrícula já cadastrada para outro usuário" });
+
+            if (dto.EmailCorporativo != null &&
+                await _context.Set<Usuario>().AnyAsync(u => u.EmailCorporativo == dto.EmailCorporativo && u.Id != id))
+                return BadRequest(new { message = "Email corporativo já cadastrado para outro usuário" });
+
+            dto = SanitizacaoHelper.SanitizarObjeto(dto);
+
+            if (!string.IsNullOrWhiteSpace(dto.Matricula))
+            {
+                usuario.Matricula = dto.Matricula;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Nome))
+            {
+                usuario.Nome = dto.Nome;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Sobrenome))
+            {
+                usuario.Sobrenome = dto.Sobrenome;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Apelido))
+            {
+                usuario.Apelido = dto.Apelido;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.EmailCorporativo))
+            {
+                usuario.EmailCorporativo = dto.EmailCorporativo;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.CelularCorporativo))
+            {
+                usuario.CelularCorporativo = dto.CelularCorporativo;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Tipo))
+            {
+                usuario.Tipo = dto.Tipo;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Senha))
+            {
+                usuario.Senha = dto.Senha;
+            }
+
+            if (dto.FK_Setor.HasValue)
+            {
+                usuario.FK_Setor = dto.FK_Setor.Value;
+            }
+
+            if (dto.FK_Permissao.HasValue)
+            {
+                usuario.FK_Permissao = dto.FK_Permissao.Value;
+            }
+
+            if (dto.Status.HasValue)
+            {
+                usuario.Status = dto.Status.Value;
+            }
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await _context.Set<Usuario>().AnyAsync(u => u.Id == id))
+                    return NotFound(new { message = $"Usuário com ID {id} não encontrado durante atualização" });
+                else
+                    throw;
+            }
+
+            return NoContent();
+        }
+
+        [HttpPatch("{id}/status")]
+        public async Task<IActionResult> ToggleStatus(int id, [FromBody] bool status)
+        {
+            var usuario = await _context.Set<Usuario>().FindAsync(id);
+
+            if (usuario == null)
+                return NotFound(new { message = $"Usuário com ID {id} não encontrado" });
+
+            usuario.Status = status;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { message = $"Status alterado para {(status ? "ativo" : "inativo")}" });
+        }
+
+        private UsuarioDTO MapToDto(Usuario entity)
+        {
+            return new UsuarioDTO
+            {
+                Id = entity.Id,
+                DataCadastro = entity.DataCadastro,
+                Status = entity.Status,
+                Matricula = entity.Matricula,
+                Nome = entity.Nome,
+                Sobrenome = entity.Sobrenome,
+                Apelido = entity.Apelido,
+                EmailCorporativo = entity.EmailCorporativo,
+                CelularCorporativo = entity.CelularCorporativo,
+                Tipo = entity.Tipo,
+                Senha = entity.Senha,
+                FK_Setor = entity.FK_Setor,
+                FK_Permissao = entity.FK_Permissao
+            };
+        }
+
+        private Usuario MapToEntity(UsuarioDTO dto)
+        {
+            return new Usuario
+            {
+                Matricula = dto.Matricula!,
+                Nome = dto.Nome!,
+                Sobrenome = dto.Sobrenome!,
+                Apelido = dto.Apelido,
+                EmailCorporativo = dto.EmailCorporativo!,
+                CelularCorporativo = dto.CelularCorporativo,
+                Tipo = dto.Tipo,
+                Senha = dto.Senha!,
+                FK_Setor = dto.FK_Setor ?? 0,
+                FK_Permissao = dto.FK_Permissao ?? 0
+            };
+        }
+    }
+}
+
+
+ARQUIVO: .\Data\HelpDeskContext.cs
+PASTA: .\Data
+
+using HelpDesk.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDesk.Data
+{
+    public class HelpDeskContext : DbContext
+    {
+        public HelpDeskContext(DbContextOptions<HelpDeskContext> options) : base(options)
+        {}
+        public DbSet<Setor> Setor { get; set; }
+        public DbSet<Status> Status { get; set; }
+        public DbSet<Permissao> Permissao { get; set; }
+        public DbSet<Prioridade> Prioridade { get; set; }
+        public DbSet<Categoria> Categoria { get; set; }
+        public DbSet<AtendimentoCanal> AtendimentoCanal { get; set; }
+        public DbSet<Usuario> Usuario { get; set; }
+        public DbSet<Ticket> Ticket { get; set; }
+        public DbSet<AtendimentoRegistro> AtendimentoRegistro { get; set; }
+        public DbSet<AtendimentoBotRegistro> AtendimentoBotRegistro { get; set; }
+        public DbSet<AtendimentoBotAvaliacao> AtendimentoBotAvaliacao { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Setor>(entity =>
+            {
+                entity.ToTable("Setor");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Ativo).HasDefaultValue(true);
+                entity.Property(e => e.Descricao).IsRequired().HasMaxLength(30);
+            });
+
+            modelBuilder.Entity<Status>(entity =>
+            {
+                entity.ToTable("Status");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Ativo).HasDefaultValue(true);
+                entity.Property(e => e.Descricao).IsRequired().HasMaxLength(30);
+            });
+
+            modelBuilder.Entity<Permissao>(entity =>
+            {
+                entity.ToTable("Permissao");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Ativo).HasDefaultValue(true);
+                entity.Property(e => e.Descricao).IsRequired().HasMaxLength(50);
+            });
+
+            modelBuilder.Entity<Prioridade>(entity =>
+            {
+                entity.ToTable("Prioridade");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Ativo).HasDefaultValue(true);
+                entity.Property(e => e.Descricao).IsRequired().HasMaxLength(20);
+                entity.Property(e => e.NivelPrioridade).IsRequired();
+            });
+
+            modelBuilder.Entity<Categoria>(entity =>
+            {
+                entity.ToTable("Categoria");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Ativo).HasDefaultValue(true);
+                entity.Property(e => e.Descricao).IsRequired().HasMaxLength(30);
+            });
+
+            modelBuilder.Entity<AtendimentoCanal>(entity =>
+            {
+                entity.ToTable("AtendimentoCanal");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Ativo).HasDefaultValue(true);
+                entity.Property(e => e.Descricao).IsRequired().HasMaxLength(30);
+            });
+
+            modelBuilder.Entity<Usuario>(entity =>
+            {
+                entity.ToTable("Usuario");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()").HasColumnType("DATE");
+                entity.Property(e => e.Status).HasDefaultValue(true);
+                entity.Property(e => e.Matricula).IsRequired().HasMaxLength(20);
+                entity.HasIndex(e => e.Matricula).IsUnique();
+                entity.Property(e => e.Nome).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Sobrenome).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Apelido).HasMaxLength(50);
+                entity.Property(e => e.EmailCorporativo).IsRequired().HasMaxLength(120);
+                entity.HasIndex(e => e.EmailCorporativo).IsUnique();
+                entity.Property(e => e.CelularCorporativo).HasMaxLength(20);
+                entity.Property(e => e.Tipo).HasMaxLength(20);
+                entity.Property(e => e.Senha).IsRequired().HasMaxLength(255);
+
+                entity.HasOne(e => e.Setor)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Setor)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Permissao)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Permissao)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<Ticket>(entity =>
+            {
+                entity.ToTable("Ticket");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Titulo).IsRequired().HasMaxLength(60);
+
+                entity.HasOne(e => e.UsuarioSolicitante)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_UsuarioSolicitante)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Status)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Status)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Categoria)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Categoria)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Setor)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Setor)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Prioridade)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Prioridade)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<AtendimentoRegistro>(entity =>
+            {
+                entity.ToTable("AtendimentoRegistro");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.ResumoAtendimento).HasMaxLength(1000);
+                entity.Property(e => e.DataConclusao);
+
+                entity.HasOne(e => e.Ticket)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Ticket)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Tecnico)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Tecnico)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.AtendimentoCanal)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_AtendimentoCanal)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<AtendimentoBotRegistro>(entity =>
+            {
+                entity.ToTable("AtendimentoBotRegistro");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.SolicitacaoUser).HasMaxLength(560);
+                entity.Property(e => e.RespostaBot).HasMaxLength(560);
+
+                entity.HasOne(e => e.Ticket)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Ticket)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.Tecnico)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_Tecnico)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.AtendimentoCanal)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_AtendimentoCanal)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<AtendimentoBotAvaliacao>(entity =>
+            {
+                entity.ToTable("AtendimentoBotAvaliacao");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.DataCadastro).HasDefaultValueSql("GETDATE()");
+                entity.Property(e => e.Nota);
+
+                entity.HasOne(e => e.AtendimentoBotRegistro)
+                    .WithMany()
+                    .HasForeignKey(e => e.FK_AtendimentoBotRegistro)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+        }
+    }
+}
+
+
+ARQUIVO: .\DTOs\AtendimentoBotAvaliacaoDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class AtendimentoBotAvaliacaoDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public byte? Nota { get; set; }
+        public int? FK_AtendimentoBotRegistro { get; set; } 
+    }
+}
+
+
+
+
+ARQUIVO: .\DTOs\AtendimentoBotRegistroDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class AtendimentoBotRegistroDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public string? SolicitacaoUser { get; set; }
+        public string? RespostaBot { get; set; }
+        public int? FK_Ticket { get; set; }
+        public int? FK_Tecnico { get; set; }
+        public int? FK_AtendimentoCanal { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\AtendimentoCanalDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class AtendimentoCanalDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Ativo { get; set; }
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\AtendimentoRegistroDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class AtendimentoRegistroDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public string? ResumoAtendimento { get; set; }
+        public DateTime? DataConclusao { get; set; }
+        public int? FK_Ticket { get; set; }
+        public int? FK_Tecnico { get; set; }
+        public int? FK_AtendimentoCanal { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\CategoriaDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class CategoriaDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Ativo { get; set; }
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\LoginRequisicaoDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class LoginRequisicaoDTO
+    {
+        public string Matricula { get; set; }
+        public string Senha { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\LoginRespostaDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class LoginRespostaDTO
+    {
+        public string Token { get; set; }
+        public int UsuarioId { get; set; }
+        public int PermissaoId { get; set; }
+        public string Nome { get; set; }
+        public DateTime Expiracao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\PermissaoDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class PermissaoDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Ativo { get; set; }
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\PrioridadeDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class PrioridadeDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Ativo { get; set; }
+        public string? Descricao { get; set; }
+        public int? NivelPrioridade { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\SetorDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class SetorDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Ativo { get; set; }
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\StatusDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class StatusDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Ativo { get; set; }
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\TicketDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class TicketDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public string? Titulo { get; set; }
+        public int? FK_UsuarioSolicitante { get; set; }
+        public int? FK_Status { get; set; }
+        public int? FK_Categoria { get; set; }
+        public int? FK_Setor { get; set; }
+        public int? FK_Prioridade { get; set; }
+
+        public string? NomeUsuarioSolicitante { get; set; }
+        public string? DescricaoStatus { get; set; }
+        public string? DescricaoCategoria { get; set; }
+        public string? DescricaoSetor { get; set; }
+        public string? DescricaoPrioridade { get; set; }
+    }
+}
+
+
+ARQUIVO: .\DTOs\UsuarioDTO.cs
+PASTA: .\DTOs
+
+namespace HelpDesk.DTOs
+{
+    public class UsuarioDTO
+    {
+        public int? Id { get; set; }
+        public DateTime? DataCadastro { get; set; }
+        public bool? Status { get; set; }
+        public string? Matricula { get; set; }
+        public string? Nome { get; set; }
+        public string? Sobrenome { get; set; }
+        public string? Apelido { get; set; }
+        public string? EmailCorporativo { get; set; }
+        public string? CelularCorporativo { get; set; }
+        public string? Tipo { get; set; }
+        public string? Senha { get; set; }
+        public int? FK_Setor { get; set; }
+        public int? FK_Permissao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Helpers\FiltroHelper.cs
+PASTA: .\Helpers
+
+using System.Linq.Expressions;
+
+namespace HelpDesk.Helpers
+{
+    public static class FiltroHelper
+    {
+        public static IQueryable<T> FiltrarPorId<T>(
+            IQueryable<T> query,
+            object? id) where T : class
+        {
+            if (id == null)
+                return query;
+
+            var parameter = Expression.Parameter(typeof(T), "x");
+            var property = Expression.Property(parameter, "Id");
+
+            var convertedValue = Convert.ChangeType(id, property.Type);
+            var constant = Expression.Constant(convertedValue, property.Type);
+            var equality = Expression.Equal(property, constant);
+            var lambda = Expression.Lambda<Func<T, bool>>(equality, parameter);
+
+            return query.Where(lambda);
+        }
+
+        public static IQueryable<T> FiltrarPorIds<T>(
+            IQueryable<T> query,
+            List<object>? ids) where T : class
+        {
+            if (ids == null || !ids.Any())
+                return query;
+
+            var parameter = Expression.Parameter(typeof(T), "x");
+            var property = Expression.Property(parameter, "Id");
+
+            var idsConvertidos = ids
+                .Select(id => Convert.ChangeType(id, property.Type))
+                .ToList();
+
+            var listType = typeof(List<>).MakeGenericType(property.Type);
+            var typedList = Activator.CreateInstance(listType);
+            var addMethod = listType.GetMethod("Add");
+
+            if (addMethod != null)
+            {
+                foreach (var id in idsConvertidos)
+                {
+                    addMethod.Invoke(typedList, new[] { id });
+                }
+            }
+
+            var containsMethod = listType.GetMethod("Contains", new[] { property.Type });
+            if (containsMethod == null)
+                return query;
+
+            var constant = Expression.Constant(typedList);
+            var containsCall = Expression.Call(constant, containsMethod, property);
+            var lambda = Expression.Lambda<Func<T, bool>>(containsCall, parameter);
+
+            return query.Where(lambda);
+        }
+
+        public static IQueryable<T> FiltrarPorDescricao<T>(
+            IQueryable<T> query,
+            string? descricao) where T : class
+        {
+            if (string.IsNullOrWhiteSpace(descricao))
+                return query;
+
+            var parameter = Expression.Parameter(typeof(T), "x");
+
+            try
+            {
+                var property = Expression.Property(parameter, "Descricao");
+
+                var containsMethod = typeof(string).GetMethod("Contains", new[] { typeof(string) });
+                var toLowerMethod = typeof(string).GetMethod("ToLower", Type.EmptyTypes);
+
+                if (containsMethod == null || toLowerMethod == null)
+                    return query;
+
+                var propertyToLower = Expression.Call(property, toLowerMethod);
+                var valueToLower = descricao.ToLower();
+                var constant = Expression.Constant(valueToLower);
+
+                var containsExpression = Expression.Call(propertyToLower, containsMethod, constant);
+                var lambda = Expression.Lambda<Func<T, bool>>(containsExpression, parameter);
+
+                return query.Where(lambda);
+            }
+            catch
+            {
+                return query;
+            }
+        }
+
+        public static IQueryable<T> FiltrarPorAtivo<T>(
+            IQueryable<T> query,
+            bool? ativo) where T : class
+        {
+            if (!ativo.HasValue)
+                return query;
+
+            var parameter = Expression.Parameter(typeof(T), "x");
+
+            try
+            {
+                var property = Expression.Property(parameter, "Ativo");
+                var constant = Expression.Constant(ativo.Value);
+                var equality = Expression.Equal(property, constant);
+                var lambda = Expression.Lambda<Func<T, bool>>(equality, parameter);
+
+                return query.Where(lambda);
+            }
+            catch
+            {
+                return query;
+            }
+        }
+
+        public static IQueryable<T> FiltrarPorPeriodoCadastro<T>(
+            IQueryable<T> query,
+            DateTime? dataInicio,
+            DateTime? dataFim) where T : class
+        {
+            var parameter = Expression.Parameter(typeof(T), "x");
+
+            try
+            {
+                var property = Expression.Property(parameter, "DataCadastro");
+                Expression? filterExpression = null;
+
+                if (dataInicio.HasValue)
+                {
+                    var dataInicioNormalizada = dataInicio.Value.Date;
+                    var constantInicio = Expression.Constant(dataInicioNormalizada, typeof(DateTime));
+                    var greaterThanOrEqual = Expression.GreaterThanOrEqual(property, constantInicio);
+                    filterExpression = greaterThanOrEqual;
+                }
+
+                if (dataFim.HasValue)
+                {
+                    var dataFimNormalizada = dataFim.Value.Date.AddDays(1).AddTicks(-1);
+                    var constantFim = Expression.Constant(dataFimNormalizada, typeof(DateTime));
+                    var lessThanOrEqual = Expression.LessThanOrEqual(property, constantFim);
+
+                    filterExpression = filterExpression == null
+                        ? lessThanOrEqual
+                        : Expression.AndAlso(filterExpression, lessThanOrEqual);
+                }
+
+                if (filterExpression != null)
+                {
+                    var lambda = Expression.Lambda<Func<T, bool>>(filterExpression, parameter);
+                    return query.Where(lambda);
+                }
+            }
+            catch
+            { }
+
+            return query;
+        }
+
+        public static IQueryable<T> AplicarFiltrosCompletos<T>(
+            IQueryable<T> query,
+            int? id = null,
+            string? descricao = null,
+            bool? ativo = null,
+            DateTime? dataInicio = null,
+            DateTime? dataFim = null) where T : class
+        {
+            if (id.HasValue)
+                query = FiltrarPorId(query, id.Value);
+
+            if (!string.IsNullOrWhiteSpace(descricao))
+                query = FiltrarPorDescricao(query, descricao);
+
+            if (ativo.HasValue)
+                query = FiltrarPorAtivo(query, ativo);
+
+            if (dataInicio.HasValue || dataFim.HasValue)
+                query = FiltrarPorPeriodoCadastro(query, dataInicio, dataFim);
+
+            return query;
+        }
+
+        public static IQueryable<T> AplicarFiltroGenerico<T>(
+            IQueryable<T> query,
+            string nomeCampo,
+            object? valor,
+            TipoFiltro tipo = TipoFiltro.Igual) where T : class
+        {
+            if (string.IsNullOrEmpty(nomeCampo) || valor == null)
+                return query;
+
+            var parameter = Expression.Parameter(typeof(T), "x");
+
+            try
+            {
+                var property = Expression.Property(parameter, nomeCampo);
+
+                Expression expression = tipo switch
+                {
+                    TipoFiltro.Igual => CriarExpressaoIgual(property, valor),
+                    TipoFiltro.Contem => CriarExpressaoContem(property, valor),
+                    TipoFiltro.MaiorQue => CriarExpressaoMaiorQue(property, valor),
+                    TipoFiltro.MenorQue => CriarExpressaoMenorQue(property, valor),
+                    TipoFiltro.MaiorOuIgual => CriarExpressaoMaiorOuIgual(property, valor),
+                    TipoFiltro.MenorOuIgual => CriarExpressaoMenorOuIgual(property, valor),
+                    _ => CriarExpressaoIgual(property, valor)
+                };
+
+                var lambda = Expression.Lambda<Func<T, bool>>(expression, parameter);
+                return query.Where(lambda);
+            }
+            catch
+            {
+                return query;
+            }
+        }
+
+        private static Expression CriarExpressaoIgual(
+            MemberExpression property,
+            object valor)
+        {
+            var convertedValue = Convert.ChangeType(valor, property.Type);
+            var constant = Expression.Constant(convertedValue, property.Type);
+            return Expression.Equal(property, constant);
+        }
+
+        private static Expression CriarExpressaoContem(
+            MemberExpression property,
+            object valor)
+        {
+            if (property.Type != typeof(string))
+                throw new InvalidOperationException("Contains só funciona com strings");
+
+            var method = typeof(string).GetMethod("Contains", new[] { typeof(string) });
+            if (method == null)
+                throw new InvalidOperationException("Método Contains não encontrado");
+
+            var constant = Expression.Constant(valor);
+            return Expression.Call(property, method, constant);
+        }
+
+        private static Expression CriarExpressaoMaiorQue(
+            MemberExpression property,
+            object valor)
+        {
+            var convertedValue = Convert.ChangeType(valor, property.Type);
+            var constant = Expression.Constant(convertedValue, property.Type);
+            return Expression.GreaterThan(property, constant);
+        }
+
+        private static Expression CriarExpressaoMenorQue(
+            MemberExpression property,
+            object valor)
+        {
+            var convertedValue = Convert.ChangeType(valor, property.Type);
+            var constant = Expression.Constant(convertedValue, property.Type);
+            return Expression.LessThan(property, constant);
+        }
+
+        private static Expression CriarExpressaoMaiorOuIgual(
+            MemberExpression property,
+            object valor)
+        {
+            var convertedValue = Convert.ChangeType(valor, property.Type);
+            var constant = Expression.Constant(convertedValue, property.Type);
+            return Expression.GreaterThanOrEqual(property, constant);
+        }
+
+        private static Expression CriarExpressaoMenorOuIgual(
+            MemberExpression property,
+            object valor)
+        {
+            var convertedValue = Convert.ChangeType(valor, property.Type);
+            var constant = Expression.Constant(convertedValue, property.Type);
+            return Expression.LessThanOrEqual(property, constant);
+        }
+    }
+
+    public enum TipoFiltro
+    {
+        Igual,
+        Contem,
+        MaiorQue,
+        MenorQue,
+        MaiorOuIgual,
+        MenorOuIgual
+    }
+}
+
+
+ARQUIVO: .\Helpers\SanitizacaoHelper.cs
+PASTA: .\Helpers
+
+using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
+using Ganss.Xss;
+
+namespace HelpDesk.Helpers
+{
+    public static class SanitizacaoHelper
+    {
+        private static readonly HtmlSanitizer _htmlSanitizer = new HtmlSanitizer();
+        public static string SanitizarHtml(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            return _htmlSanitizer.Sanitize(input);
+        }
+        public static string CodificarHtml(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            return HtmlEncoder.Default.Encode(input);
+        }
+        public static string RemoverScripts(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            input = Regex.Replace(input, @"<script[^>]*>.*?</script>",
+                string.Empty, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+            input = Regex.Replace(input, @"\s*on\w+\s*=\s*[""'][^""']*[""']",
+                string.Empty, RegexOptions.IgnoreCase);
+
+            input = Regex.Replace(input, @"javascript\s*:",
+                string.Empty, RegexOptions.IgnoreCase);
+
+            return input;
+        }
+        public static string SanitizarTexto(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            input = input.Trim();
+            input = Regex.Replace(input, @"[\x00-\x08\x0B\x0C\x0E-\x1F]", string.Empty);
+            input = HtmlEncoder.Default.Encode(input);
+
+            return input;
+        }
+        public static string SanitizarParaSQL(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            input = input.Replace("'", "''"); 
+            input = input.Replace("--", "");  
+            input = input.Replace(";", "");  
+            input = input.Replace("/*", "");  
+            input = input.Replace("*/", "");  
+            input = input.Replace("xp_", "");  
+            input = input.Replace("sp_", "");  
+
+            return input.Trim();
+        }
+
+        public static string SanitizarEmail(string email)
+        {
+            if (string.IsNullOrEmpty(email))
+                return email;
+
+            email = email.Trim().ToLower();
+
+            var emailRegex = new Regex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+
+            if (!emailRegex.IsMatch(email))
+                throw new ArgumentException("Email inválido");
+
+            return HtmlEncoder.Default.Encode(email);
+        }
+        public static string SanitizarUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url))
+                return url;
+
+            url = url.Trim();
+
+            if (url.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("URL com protocolo não permitido");
+            }
+
+            return UrlEncoder.Default.Encode(url);
+        }
+        public static string SanitizarNumero(string input)
+        {
+            if (string.IsNullOrEmpty(input))
+                return input;
+
+            return Regex.Replace(input, @"[^\d,.]", string.Empty);
+        }
+        public static string SanitizarPorTipo(string input, TipoSanitizacao tipo)
+        {
+            return tipo switch
+            {
+                TipoSanitizacao.Html => SanitizarHtml(input),
+                TipoSanitizacao.Texto => SanitizarTexto(input),
+                TipoSanitizacao.Email => SanitizarEmail(input),
+                TipoSanitizacao.Url => SanitizarUrl(input),
+                TipoSanitizacao.Numero => SanitizarNumero(input),
+                TipoSanitizacao.SQL => SanitizarParaSQL(input),
+                _ => CodificarHtml(input)
+            };
+        }
+        public static T SanitizarObjeto<T>(T obj) where T : class
+        {
+            if (obj == null)
+                return obj;
+
+            var properties = typeof(T).GetProperties()
+                .Where(p => p.PropertyType == typeof(string) && p.CanWrite);
+
+            foreach (var property in properties)
+            {
+                var value = property.GetValue(obj) as string;
+                if (!string.IsNullOrEmpty(value))
+                {
+                    var sanitized = SanitizarTexto(value);
+                    property.SetValue(obj, sanitized);
+                }
+            }
+            return obj;
+        }
+    }
+    public enum TipoSanitizacao
+    {
+        Html,
+        Texto,
+        Email,
+        Url,
+        Numero,
+        SQL
+    }
+}
+
+
+ARQUIVO: .\Models\AtendimentoBotAvaliacao.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace HelpDesk.Models
+{
+    public class AtendimentoBotAvaliacao
+    {
+        [Key]
+        public int Id { get; set; }
+
+        public DateTime DataCadastro { get; set; }
+
+        [Range(1, 5)]
+        public byte? Nota { get; set; }
+
+        [Required]
+        public int FK_AtendimentoBotRegistro { get; set; }
+
+        [ForeignKey("FK_AtendimentoBotRegistro")]
+        public virtual AtendimentoBotRegistro? AtendimentoBotRegistro { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\AtendimentoBotRegistro.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace HelpDesk.Models
+{
+    public class AtendimentoBotRegistro
+    {
+        [Key]
+        public int Id { get; set; }
+
+        public DateTime DataCadastro { get; set; }
+
+        [StringLength(560)]
+        public string? SolicitacaoUser { get; set; }
+
+        [StringLength(3000)]
+        public string? RespostaBot { get; set; }
+
+        [Required]
+        public int FK_Ticket { get; set; }
+
+        [Required]
+        public int FK_Tecnico { get; set; }
+
+        [Required]
+        public int FK_AtendimentoCanal { get; set; }
+
+        [ForeignKey("FK_Ticket")]
+        public virtual Ticket? Ticket { get; set; }
+
+        [ForeignKey("FK_Tecnico")]
+        public virtual Usuario? Tecnico { get; set; }
+
+        [ForeignKey("FK_AtendimentoCanal")]
+        public virtual AtendimentoCanal? AtendimentoCanal { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\AtendimentoCanal.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+
+namespace HelpDesk.Models
+{
+    public class AtendimentoCanal : EntityBase
+    {
+        [Required]
+        [StringLength(30)]
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\AtendimentoRegistro.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace HelpDesk.Models
+{
+    public class AtendimentoRegistro
+    {
+        [Key]
+        public int Id { get; set; }
+
+        public DateTime DataCadastro { get; set; }
+
+        [StringLength(1000)]
+        public string? ResumoAtendimento { get; set; }
+
+        public DateTime? DataConclusao { get; set; }
+
+        [Required]
+        public int FK_Ticket { get; set; }
+
+        [Required]
+        public int FK_Tecnico { get; set; }
+
+        [Required]
+        public int FK_AtendimentoCanal { get; set; }
+
+        [ForeignKey("FK_Ticket")]
+        public virtual Ticket? Ticket { get; set; }
+
+        [ForeignKey("FK_Tecnico")]
+        public virtual Usuario? Tecnico { get; set; }
+
+        [ForeignKey("FK_AtendimentoCanal")]
+        public virtual AtendimentoCanal? AtendimentoCanal { get; set; }
+    }
+}
+
+
+
+ARQUIVO: .\Models\Categoria.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+
+namespace HelpDesk.Models
+{
+    public class Categoria : EntityBase
+    {
+        [Required]
+        [StringLength(30)]
+        public string? Descricao { get; set; }
+    }
+}
+
+
+
+ARQUIVO: .\Models\EntityBase.cs
+PASTA: .\Models
+
+namespace HelpDesk.Models
+{
+    public abstract class EntityBase
+    {
+        public int Id { get; set; }
+        public DateTime DataCadastro { get; set; }
+        public bool Ativo { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\Permissao.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+
+namespace HelpDesk.Models
+{
+    public class Permissao : EntityBase
+    {
+        [Required]
+        [StringLength(50)]
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\Prioridade.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+
+namespace HelpDesk.Models
+{
+    public class Prioridade : EntityBase
+    {
+        [Required]
+        [StringLength(20)]
+        public string? Descricao { get; set; }
+
+        [Required]
+        public int NivelPrioridade { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\Setor.cs
+PASTA: .\Models
+
+
+using System.ComponentModel.DataAnnotations;
+
+namespace HelpDesk.Models
+{
+    public class Setor : EntityBase
+    {
+        [Required]
+        [StringLength(30)]
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\Status.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+
+namespace HelpDesk.Models
+{
+    public class Status : EntityBase
+    {
+        [Required]
+        [StringLength(30)]
+        public string? Descricao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\Ticket.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace HelpDesk.Models
+{
+    public class Ticket
+    {
+        [Key]
+        public int Id { get; set; }
+
+        public DateTime DataCadastro { get; set; }
+
+        [Required]
+        [StringLength(60)]
+        public string Titulo { get; set; }
+
+        [Required]
+        public int FK_UsuarioSolicitante { get; set; }
+
+        [Required]
+        public int FK_Status { get; set; }
+
+        [Required]
+        public int FK_Categoria { get; set; }
+
+        [Required]
+        public int FK_Setor { get; set; }
+
+        [Required]
+        public int FK_Prioridade { get; set; }
+
+        [ForeignKey("FK_UsuarioSolicitante")]
+        public virtual Usuario? UsuarioSolicitante { get; set; }
+
+        [ForeignKey("FK_Status")]
+        public virtual Status? Status { get; set; }
+
+        [ForeignKey("FK_Categoria")]
+        public virtual Categoria? Categoria { get; set; }
+
+        [ForeignKey("FK_Setor")]
+        public virtual Setor? Setor { get; set; }
+
+        [ForeignKey("FK_Prioridade")]
+        public virtual Prioridade? Prioridade { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Models\Usuario.cs
+PASTA: .\Models
+
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace HelpDesk.Models
+{
+    public class Usuario
+    {
+        [Key]
+        public int Id { get; set; }
+
+        public DateTime DataCadastro { get; set; }
+
+        public bool Status { get; set; }
+
+        [Required]
+        [StringLength(20)]
+        public string Matricula { get; set; }
+
+        [Required]
+        [StringLength(100)]
+        public string Nome { get; set; }
+
+        [Required]
+        [StringLength(100)]
+        public string Sobrenome { get; set; }
+
+        [StringLength(50)]
+        public string? Apelido { get; set; }
+
+        [Required]
+        [StringLength(120)]
+        [EmailAddress]
+        public string EmailCorporativo { get; set; }
+
+        [StringLength(20)]
+        public string? CelularCorporativo { get; set; }
+
+        [StringLength(20)]
+        public string? Tipo { get; set; }
+
+        [Required]
+        [StringLength(255)]
+        public string Senha { get; set; }
+
+        [Required]
+        public int FK_Setor { get; set; }
+
+        [Required]
+        public int FK_Permissao { get; set; }
+
+        [ForeignKey("FK_Setor")]
+        public virtual Setor? Setor { get; set; }
+
+        [ForeignKey("FK_Permissao")]
+        public virtual Permissao? Permissao { get; set; }
+    }
+}
+
+
+ARQUIVO: .\Properties\launchSettings.json
+PASTA: .\Properties
+
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5091",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
+
+
+ARQUIVO: .\appsettings.Development.json
+PASTA: ..\helpdesk-local
+
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  }
+}
+
+
+ARQUIVO: .\appsettings.json
+PASTA: ..\helpdesk-local
+
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=DESKTOP-QQ329SF;Database=HelpDesk;User Id=sa;Password=5682;TrustServerCertificate=True;"
+  },
+  "Jwt": {
+    "Key": "AJQNXM2GihBGxpVgnxrIjS3KN1tGBIwV",
+    "Issuer": "HelpDeskAPI",
+    "Audience": "HelpDeskClient",
+    "ExpirationHours": "8"
+  },
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*"
+}
+
+
+ARQUIVO: .\HelpDesk.csproj
+PASTA: ..\helpdesk-local
+
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="HtmlSanitizer" Version="9.0.886" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.10" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.8" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.10" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.10">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.10" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.14.0" />
+  </ItemGroup>
+
+</Project>
+
+
+ARQUIVO: .\HelpDesk.sln
+PASTA: ..\helpdesk-local
+
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36414.22 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HelpDesk", "HelpDesk.csproj", "{AD080049-C109-4E92-9097-A8497C852953}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AD080049-C109-4E92-9097-A8497C852953}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AD080049-C109-4E92-9097-A8497C852953}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AD080049-C109-4E92-9097-A8497C852953}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AD080049-C109-4E92-9097-A8497C852953}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {0D05F7B0-CF8A-4CF2-918A-65FB0D5EC862}
+	EndGlobalSection
+EndGlobal
+
+
+ARQUIVO: .\Program.cs
+PASTA: ..\helpdesk-local
+
+using HelpDesk.Data;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.UseUrls("http://localhost:5091", "http://localhost:7091");
+
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+builder.Services.AddDbContext<HelpDeskContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAll", policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyMethod()
+              .AllowAnyHeader();
+    });
+});
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.RequireHttpsMetadata = false;
+    options.SaveToken = true;
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["Jwt:Issuer"],
+        ValidAudience = builder.Configuration["Jwt:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(
+    Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key não configurado"))),
+        ClockSkew = TimeSpan.Zero
+    };
+});
+
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+
+app.UseHttpsRedirection();
+app.UseCors("AllowAll");
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
+
+
